@@ -323,3 +323,4 @@ body.sem-abas #app { padding-bottom: 32px; }
 .edita-item { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .edita-item label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .edita-item input { height: 44px; border-radius: 10px; border: 1px solid #E8C8B5; background: var(--card); padding: 0 10px; font-size: 16px; width: 100%; }
+.tab-2l { max-width: 64px; text-align: center; line-height: 1.15; }

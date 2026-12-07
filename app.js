@@ -227,7 +227,7 @@ function telaCompras() {
     : vazio('Lista vazia', 'Quando um produto acabar na despensa, ele aparece aqui sozinho. Você também pode adicionar itens pelo botão +.');
   return `
     <header class="top">
-      <div><h1>Compras</h1><p class="sub">${plural(itens.length, 'item', 'itens')} · ${marcados} no carrinho</p></div>
+      <div><h1>Lista de Compras</h1><p class="sub">${plural(itens.length, 'item', 'itens')} · ${marcados} no carrinho</p></div>
       <div class="top-actions"><button class="icon-btn" type="button" data-act="add-lista" aria-label="Adicionar item à lista">${ICON.plus}</button></div>
     </header>
     ${bannerErro()}
