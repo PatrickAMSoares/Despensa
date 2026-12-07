@@ -226,7 +226,7 @@ function telaCompras() {
     ${corpo}
     <div class="acoes">
       ${marcados ? `<button class="btn primary" type="button" data-act="guardar">Guardar ${plural(marcados, 'item', 'itens')} na despensa</button>` : ''}
-      <button class="btn dark" type="button" data-act="ler-nota">Ler QR Code da nota fiscal</button>
+      <button class="btn dark" type="button" data-act="ler">Ler código de barras</button>
     </div>`;
 }
 
@@ -266,7 +266,7 @@ function telaNotas() {
   return `
     <header class="top"><div><h1>Notas</h1><p class="sub">${plural(compras.length, 'compra registrada', 'compras registradas')}</p></div></header>
     <div class="acoes" style="padding-top:0;padding-bottom:16px">
-      <button class="btn primary" type="button" data-act="ler-nota">Ler QR Code da nota fiscal</button>
+      <button class="btn primary" type="button" data-act="ler">Ler código de barras</button>
       <button class="btn ghost" type="button" data-act="colar-nota">Colar nota (Atalho)</button>
       <button class="btn ghost" type="button" data-act="foto-nota">Fotografar a nota</button>
     </div>
