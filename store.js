@@ -28,6 +28,7 @@ class BaseStore {
   constructor() {
     this.state = { products: [], list: [], purchases: [] };
     this.ouvintes = new Set();
+    this.autor = null;
   }
   aoMudar(fn) { this.ouvintes.add(fn); return () => this.ouvintes.delete(fn); }
   avisar() { this.ouvintes.forEach((fn) => fn(this.state)); }
@@ -52,6 +53,10 @@ class BaseStore {
 
   async commit(mudancas) {
     if (!mudancas.length) return;
+    // quem fez a alteração (nome da pessoa neste aparelho)
+    if (this.autor) {
+      for (const m of mudancas) if (m.op !== 'delete' && m.data && m.data.por === undefined) m.data.por = this.autor;
+    }
     this.aplicarNaMemoria(mudancas);
     this.avisar();
     await this.gravar(mudancas);

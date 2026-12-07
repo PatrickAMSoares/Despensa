@@ -7,6 +7,7 @@ import { lerLinkNota, buscarPaginaNota, interpretarNota, interpretarTextoNota, i
 
 const CATEGORIAS = ['Mercearia', 'Bebidas', 'Limpeza', 'Higiene', 'Hortifrúti', 'Carnes/Frios', 'Congelados', 'Outros'];
 const KEY_MODO = 'despensa.modo';
+const KEY_NOME = 'despensa.nome';
 const URL_APP = 'https://patrickamsoares.github.io/Despensa/';
 
 // Testes locais com o emulador do Firebase: http://localhost:PORTA/?emulador
@@ -39,9 +40,12 @@ const ui = { tela: 'carregando', tab: 'despensa', busca: '', cat: 'Todas', modoL
 
 const S = () => (store ? store.state : { products: [], list: [], purchases: [] });
 
+function nomeAtual() { return (localStorage.getItem(KEY_NOME) || '').trim(); }
+
 function usarStore(novo) {
   if (store) store.parar();
   store = novo;
+  if (store) store.autor = nomeAtual() || null;
   if (store) store.aoMudar(() => render());
 }
 
@@ -105,6 +109,10 @@ function telaLogin() {
       <h1>Despensa</h1>
       <p class="sub">${criar ? 'Crie sua conta para compartilhar a despensa da casa.' : 'Entre para ver a despensa da casa.'}</p>
       <form id="form-login" class="auth-form" novalidate>
+        ${criar ? `<div class="campo">
+          <label for="l-nome">Seu nome</label>
+          <input id="l-nome" type="text" autocomplete="given-name" maxlength="30" placeholder="Ex.: Patrick">
+        </div>` : ''}
         <div class="campo">
           <label for="l-email">E-mail</label>
           <input id="l-email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" required>
@@ -231,7 +239,7 @@ function telaCompras() {
 }
 
 function linhaCompra(i) {
-  const info = i.motivo === 'acabou' ? `Acabou em ${fmtData(i.addedAt)}` : 'Adicionado à mão';
+  const info = (i.motivo === 'acabou' ? `Acabou em ${fmtData(i.addedAt)}` : 'Adicionado à mão') + (i.por ? ` · ${esc(i.por)}` : '');
   return `
     <div class="row">
       <label class="check">
@@ -258,7 +266,7 @@ function telaNotas() {
         <button type="button" class="row row-compra" data-act="ver-compra" data-id="${esc(c.id)}">
           <span class="row-main" style="pointer-events:none">
             <span class="nome">${esc(c.store?.name || 'Compra')}</span>
-            <span class="info">${fmtDataLonga(c.date)} · ${c.items?.length ? plural(c.items.length, 'item', 'itens') : 'só o total'}</span>
+            <span class="info">${fmtDataLonga(c.date)} · ${c.items?.length ? plural(c.items.length, 'item', 'itens') : 'só o total'}${c.por ? ` · ${esc(c.por)}` : ''}</span>
           </span>
           <strong class="valor">${brl(c.total)}</strong>
         </button>`).join('')}</div></div>`
@@ -356,6 +364,16 @@ function telaGastos() {
             <div class="cat-trilho"><div style="width:${Math.round((v / maxCat) * 100)}%"></div></div>
           </div>`).join('')}
       </section>` : vazio('Sem compras neste mês', 'Leia o QR Code das notas fiscais para ver os gastos aqui.')}
+      ${(() => {
+        const pessoas = {};
+        for (const c of doMes) { const n = c.por || 'Sem nome'; pessoas[n] = (pessoas[n] || 0) + (Number(c.total) || 0); }
+        const lista = Object.entries(pessoas).sort((a, b) => b[1] - a[1]);
+        if (lista.length < 2) return '';
+        const maxP = Math.max(...lista.map((x) => x[1]), 1);
+        return `<section class="card bloco"><h2 class="bloco-tit">Por pessoa</h2>${lista.map(([n, v]) => `
+          <div class="cat-linha"><div class="cat-topo"><span>${esc(n)}</span><strong>${brl(v)}</strong></div>
+          <div class="cat-trilho"><div style="width:${Math.round((v / maxP) * 100)}%"></div></div></div>`).join('')}</section>`;
+      })()}
       ${variacoes.length ? `
       <section class="card bloco">
         <h2 class="bloco-tit">Preço por item</h2>
@@ -705,7 +723,7 @@ function abrirCompra(id) {
   abrirSheet(`
     <div class="conf">
       <div class="conf-topo">
-        <div><strong>${esc(c.store?.name || 'Compra')}</strong><span>${fmtDataLonga(c.date)}</span></div>
+        <div><strong>${esc(c.store?.name || 'Compra')}</strong><span>${fmtDataLonga(c.date)}${c.por ? ` · registrada por ${esc(c.por)}` : ''}</span></div>
         <strong class="conf-total">${brl(c.total)}</strong>
       </div>
       ${c.items?.length ? `<div class="card">${c.items.map((it) => {
@@ -772,7 +790,7 @@ function abrirProduto({ id = null, barcode = null, name = '', category = 'Mercea
             <button type="button" data-act="f-mais" aria-label="Aumentar">+</button>
           </div>
         </div>
-        <p class="nota-local">Com quantidade 0, o produto fica cadastrado e vai para a lista de compras.</p>
+        <p class="nota-local">Com quantidade 0, o produto fica cadastrado e vai para a lista de compras.${p && p.por ? ` Última alteração: ${esc(p.por)}, em ${fmtData(p.updatedAt)}.` : ''}</p>
         <div class="sheet-acoes">
           <button class="btn primary" type="submit">${p ? 'Salvar alterações' : 'Salvar na despensa'}</button>
           <button class="btn ghost" type="button" data-act="fechar-sheet">Cancelar</button>
@@ -829,6 +847,38 @@ function guardarMarcados() {
   toast(`${plural(n, 'item guardado', 'itens guardados')} (+1 cada). Ajuste a quantidade na despensa se precisar.`, { acao: 'Desfazer', fn: () => store.restaurar(snap) });
 }
 
+/* Nome de quem usa o aparelho (aparece em "registrada por") */
+function pedirNome(aoSalvar) {
+  abrirSheet(`
+    <form id="form-nome" novalidate>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <h2>Como você se chama?</h2>
+        <p class="nota-local">Seu nome aparece nas compras e alterações que você registrar, para a casa saber quem fez o quê.</p>
+        <div class="campo">
+          <label for="n-nome">Seu nome</label>
+          <input id="n-nome" type="text" value="${esc(nomeAtual())}" placeholder="Ex.: Patrick" autocomplete="given-name" maxlength="30" enterkeyhint="done">
+        </div>
+        <div class="sheet-acoes">
+          <button class="btn primary" type="submit">Salvar</button>
+          <button class="btn ghost" type="button" data-act="fechar-sheet">Agora não</button>
+        </div>
+      </div>
+    </form>`, aoSalvar);
+}
+
+async function salvarNome(form) {
+  const nome = $('#n-nome', form).value.trim().replace(/\s+/g, ' ').slice(0, 30);
+  if (!nome) { $('#n-nome', form).focus(); return; }
+  localStorage.setItem(KEY_NOME, nome);
+  if (store) store.autor = nome;
+  if (nuvem.user && nuvem.fb) {
+    try { await nuvem.fb.setDoc(nuvem.fb.doc(nuvem.db, 'users', nuvem.user.uid), { name: nome }, { merge: true }); } catch { /* fica salvo no aparelho */ }
+  }
+  fecharSheet();
+  render();
+  toast(`Pronto, ${nome}.`);
+}
+
 /* Conta, convite e backup */
 function abrirConfig() {
   const naNuvem = store.modo === 'nuvem';
@@ -849,6 +899,11 @@ function abrirConfig() {
           <button class="btn dark" type="button" data-act="compartilhar-convite" ${casa?.inviteCode ? '' : 'disabled'}>Enviar convite</button>
         </div>`
       : `<p class="nota-local">Modo local: os dados ficam só neste aparelho porque o Firebase ainda não foi configurado.</p>`}
+      <div class="card-op" style="gap:6px">
+        <span class="info">Seu nome neste aparelho</span>
+        <strong>${esc(nomeAtual() || 'não informado')}</strong>
+        <button class="btn ghost" type="button" data-act="mudar-nome" style="min-height:44px">${nomeAtual() ? 'Mudar nome' : 'Informar nome'}</button>
+      </div>
       <div class="sheet-acoes">
         <button class="btn ghost" type="button" data-act="exportar">Exportar backup (.json)</button>
         <label class="btn ghost" for="importar" style="cursor:pointer">Importar backup</label>
@@ -1259,6 +1314,7 @@ async function iniciarNuvem() {
     try {
       const s = await fb.getDoc(fb.doc(db, 'users', user.uid));
       hid = s.exists() ? s.data().householdId || null : null;
+      if (s.exists() && s.data().name && !nomeAtual()) localStorage.setItem(KEY_NOME, s.data().name);
       if (hid) localStorage.setItem(chave, hid); else localStorage.removeItem(chave);
     } catch { /* offline: usa a casa guardada no aparelho */ }
     if (!hid) { usarStore(null); ui.tela = 'casa'; render(); return; }
@@ -1272,6 +1328,7 @@ async function abrirCasa(hid) {
   render();
   await store.pronto;
   oferecerMigracao(hid);
+  if (!nomeAtual() && $('#sheet-bd').hidden) pedirNome();
 }
 
 function gerarCodigo() {
@@ -1295,7 +1352,7 @@ async function criarCasa() {
       await fb.updateDoc(fb.doc(db, 'households', hid), { inviteCode: code });
     }
   }
-  await fb.setDoc(fb.doc(db, 'users', user.uid), { householdId: hid, email: user.email });
+  await fb.setDoc(fb.doc(db, 'users', user.uid), { householdId: hid, email: user.email }, { merge: true });
   localStorage.setItem(`despensa.casa.${user.uid}`, hid);
   return hid;
 }
@@ -1306,7 +1363,7 @@ async function entrarComCodigo(code) {
   if (!inv.exists()) { const e = new Error('Código não encontrado. Confira as letras e números.'); e.amigavel = true; throw e; }
   const hid = inv.data().hid;
   await fb.updateDoc(fb.doc(db, 'households', hid), { members: fb.arrayUnion(user.uid), lastJoinCode: code });
-  await fb.setDoc(fb.doc(db, 'users', user.uid), { householdId: hid, email: user.email });
+  await fb.setDoc(fb.doc(db, 'users', user.uid), { householdId: hid, email: user.email }, { merge: true });
   localStorage.setItem(`despensa.casa.${user.uid}`, hid);
   return hid;
 }
@@ -1394,6 +1451,7 @@ document.addEventListener('click', async (e) => {
     case 'salvar-compra': salvarConferencia(); break;
     case 'foto-nota': abrirFotoNota(null); break;
     case 'colar-nota': colarNota(); break;
+    case 'mudar-nome': pedirNome(); break;
     case 'foto-da-nota': abrirFotoNota(notaAberta); break;
     case 'foto-nota-de-novo': abrirFotoNota(fotoNota?.info || null); break;
     case 'mais-foto': {
@@ -1521,6 +1579,7 @@ document.addEventListener('submit', async (e) => {
   const f = e.target;
   if (f.id === 'form-produto') salvarProduto(f);
   else if (f.id === 'form-lista') salvarItemLista(f);
+  else if (f.id === 'form-nome') salvarNome(f);
   else if (f.id === 'form-login') {
     if (ui.ocupado) return;
     const email = $('#l-email').value.trim();
@@ -1529,7 +1588,12 @@ document.addEventListener('submit', async (e) => {
     ui.ocupado = true; btn.disabled = true;
     $('#login-erro').textContent = '';
     try {
-      if (ui.modoLogin === 'criar') await nuvem.fb.createUserWithEmailAndPassword(nuvem.auth, email, senha);
+      if (ui.modoLogin === 'criar') {
+        const nome = ($('#l-nome')?.value || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+        if (nome) localStorage.setItem(KEY_NOME, nome);
+        const cred = await nuvem.fb.createUserWithEmailAndPassword(nuvem.auth, email, senha);
+        if (nome) nuvem.fb.setDoc(nuvem.fb.doc(nuvem.db, 'users', cred.user.uid), { name: nome }, { merge: true }).catch(() => {});
+      }
       else await nuvem.fb.signInWithEmailAndPassword(nuvem.auth, email, senha);
     } catch (err) {
       $('#login-erro').textContent = msgErro(err);
@@ -1573,6 +1637,7 @@ if (firebaseConfig) {
   usarStore(new LocalStore());
   ui.tela = 'app';
   render();
+  if (!nomeAtual()) pedirNome();
 }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
