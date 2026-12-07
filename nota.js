@@ -246,9 +246,9 @@ const valor = (s) => num(String(s || '').replace(/[Oo]/g, '0').replace(/[Il]/g, 
 export function interpretarTextoNota(texto, info = {}) {
   const linhas = String(texto || '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const itens = [];
-  const reUmaLinha = new RegExp(`^(?:\\S{1,4}\\s+)?([0-9OoIlSBZ]{1,14})\\s+(.+?)\\s+(\\d+(?:[.,]\\d{1,3})?)\\s*(${UNIDADES})\\b\\.?\\s*(?:[xX*]\\s*)?([\\dOoIlS]+[.,]\\d{2,3})\\s+([\\dOoIlS]+[.,]\\d{2})\\b`, 'i');
+  const reUmaLinha = new RegExp(`^(?:\\S{1,4}\\s+)?([0-9OoIlSBZ]{1,14})\\s+(.+?)\\s+(\\d+(?:[.,]\\d{1,4})?)\\s*(${UNIDADES})\\b\\.?\\s*(?:[xX*]\\s*)?([\\dOoIlS]+[.,]\\d{2,4})\\s+([\\dOoIlS]+[.,]\\d{2})\\b`, 'i');
   const reCodigoDesc = /^(?:\d{1,3}\s+)?(\d{6,14})\s+(.{3,})$/;
-  const reValores = new RegExp(`(\\d+(?:[.,]\\d{1,3})?)\\s*(${UNIDADES})\\b\\.?\\s*(?:[xX*]\\s*)?(\\d+[.,]\\d{2,3})\\s+(\\d+[.,]\\d{2})\\b`, 'i');
+  const reValores = new RegExp(`(\\d+(?:[.,]\\d{1,4})?)\\s*(${UNIDADES})\\b\\.?\\s*(?:[xX*]\\s*)?(\\d+[.,]\\d{2,4})\\s+(\\d+[.,]\\d{2})\\b`, 'i');
 
   for (let i = 0; i < linhas.length; i++) {
     const l = linhas[i];
