@@ -7,7 +7,7 @@ import { lerLinkNota, buscarPaginaNota, interpretarNota, interpretarTextoNota, v
 
 const CATEGORIAS = ['Mercearia', 'Bebidas', 'Limpeza', 'Higiene', 'Hortifrúti', 'Carnes/Frios', 'Congelados', 'Outros'];
 const KEY_MODO = 'despensa.modo';
-const URL_APP = 'https://patrickamsoares.github.io/despensa/';
+const URL_APP = 'https://patrickamsoares.github.io/Despensa/';
 
 // Testes locais com o emulador do Firebase: http://localhost:PORTA/?emulador
 const EMULADOR = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('emulador');
