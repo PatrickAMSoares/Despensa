@@ -338,3 +338,64 @@ export function codigoParecido(code, produtos) {
     && [...p.barcode].filter((c, i) => c !== code[i]).length === 1);
   return candidatos.length === 1 ? candidatos[0] : null;
 }
+
+/* ---------- texto copiado da página da nota (Safari: Selecionar Tudo › Copiar) ----------
+   Formato da SEF/SC (e da maioria das Fazendas), um item em várias linhas:
+     SALGADINHO MAE TERRA 45g ZOORETA PIZZA (Código: 7896496972326 )
+     Qtde.:1  UN: UN  Vl. Unit.:   9,97 	Vl. Total
+     9,97                                                              */
+export function interpretarTextoColado(texto, info = {}) {
+  const linhas = String(texto || '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const reCod = /^(.*?)\s*\(\s*C[óo]digo\s*:?\s*([\w.-]*)\s*\)\s*(.*)$/i;
+  const itens = [];
+  for (let i = 0; i < linhas.length; i++) {
+    const m = linhas[i].match(reCod);
+    if (!m || !m[1]) continue;
+    // junta o resto do item até o próximo "(Código:" ou o rodapé
+    let resto = m[3] || '';
+    let j = i + 1;
+    while (j < linhas.length && !reCod.test(linhas[j]) && !/qtd\.?\s*total|valor\s+a\s+pagar|valor\s+total/i.test(linhas[j])) {
+      resto += ` ${linhas[j]}`;
+      j++;
+    }
+    const qty = num((resto.match(/qtde\.?\s*:?\s*([\d.,]+)/i) || [])[1]);
+    const unit = (resto.match(/\bUN\s*:?\s*([A-Za-z]{1,6})/) || [])[1] || 'UN';
+    const unitPrice = num((resto.match(/vl\.?\s*unit\.?\s*:?\s*([\d.,]+)/i) || [])[1]);
+    const total = num((resto.match(/vl\.?\s*total\s*:?\s*([\d.,]+)/i) || [])[1]);
+    const it = item({ desc: m[1], code: m[2], qty, unit, unitPrice, total });
+    if (it) itens.push(it);
+    i = j - 1;
+  }
+
+  const tudo = linhas.join(' ');
+  const total = primeiroNumero(tudo, [/valor\s+a\s+pagar\s*r\$\s*:?\s*([\d.,]+)/i, /valor\s+total\s*(?:da\s+nota)?\s*r\$\s*:?\s*([\d.,]+)/i]);
+  const iCnpj = linhas.findIndex((l) => /^cnpj/i.test(l));
+  const loja = iCnpj > 0 ? linhas[iCnpj - 1] : (linhas.find((l) => /cnpj/i.test(l)) || '').replace(/.*cnpj\s*:?\s*[\d.\/\-\s]{14,20}/i, '').trim();
+  const cnpj = info.cnpj || ((iCnpj >= 0 ? linhas[iCnpj] : tudo).match(/(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})/) || [])[1]?.replace(/\D/g, '') || null;
+  let chave = info.chave || null;
+  if (!chave) { const mc = tudo.match(/((?:\d{4}\s?){11})/); if (mc && mc[1].replace(/\D/g, '').length === 44) chave = mc[1].replace(/\D/g, ''); }
+  const mData = tudo.match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?/);
+  let data = null;
+  if (mData) {
+    const [, d, mo, a, h, mi, se = '00'] = mData;
+    const dt = new Date(`${a}-${mo}-${d}T${h}:${mi}:${se}-03:00`);
+    if (!Number.isNaN(dt.getTime())) data = dt.toISOString();
+  }
+  const somaItens = Math.round(itens.reduce((s, it) => s + it.total, 0) * 100) / 100;
+  const totalFinal = Number.isFinite(total) ? total : somaItens;
+  const dia = (data || new Date().toISOString()).slice(0, 10);
+  return {
+    // sem chave de acesso no texto: identifica pela loja + dia + total (evita registrar a mesma nota duas vezes)
+    id: chave || `nota-${cnpj || 'loja'}-${dia}-${totalFinal.toFixed(2)}`,
+    chave,
+    url: info.url || null,
+    fonte: 'nota',
+    date: data || new Date().toISOString(),
+    dataEncontrada: !!data,
+    store: { name: (loja || 'Loja').slice(0, 80), cnpj },
+    total: totalFinal,
+    totalEncontrado: Number.isFinite(total),
+    somaConfere: Number.isFinite(total) && Math.abs(total - somaItens) <= 0.05,
+    items: itens,
+  };
+}

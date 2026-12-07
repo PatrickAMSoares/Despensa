@@ -3,7 +3,7 @@
 
 import { firebaseConfig as configArquivo, proxyNotas } from './firebase-config.js';
 import { LocalStore, CloudStore, KEY_LOCAL, uid, norm } from './store.js';
-import { lerLinkNota, buscarPaginaNota, interpretarNota, interpretarTextoNota, vincularItens, nomeBonito, eanValido } from './nota.js';
+import { lerLinkNota, buscarPaginaNota, interpretarNota, interpretarTextoNota, interpretarTextoColado, vincularItens, nomeBonito, eanValido } from './nota.js';
 
 const CATEGORIAS = ['Mercearia', 'Bebidas', 'Limpeza', 'Higiene', 'Hortifrúti', 'Carnes/Frios', 'Congelados', 'Outros'];
 const KEY_MODO = 'despensa.modo';
@@ -438,13 +438,23 @@ async function colarNota() {
   if (/SecurityVerify|valida[çc][ãa]o de seguran/i.test(texto)) { toast('A nota ainda está na tela de validação. Toque em Validar e envie de novo.'); return; }
   let compra = null;
   const ehHtml = /<\s*(html|body|div|table)/i.test(texto);
-  // texto puro: cada linha vira um bloco, para a leitura não juntar o cabeçalho à descrição do 1º item
-  const html = ehHtml ? texto : `<html><body>${texto.split(/\r?\n/).map((l) => `<div>${esc(l)}</div>`).join('')}</body></html>`;
-  compra = interpretarNota(html, { chave: info.chave || chaveTexto || `colada-${Date.now()}`, url: info.url, cnpj: info.cnpj });
+  const infoNota = { chave: info.chave || (chaveTexto.length === 44 ? chaveTexto : null), url: info.url, cnpj: info.cnpj };
+  // 1) página completa (Atalho): leitura pela estrutura da página
+  if (ehHtml) compra = interpretarNota(texto, { ...infoNota, chave: infoNota.chave || `colada-${Date.now()}` });
+  // 2) texto copiado da página (Selecionar Tudo › Copiar), ou o texto da página que veio pelo Atalho
   if (!compra || !compra.items.length) {
-    const t = texto.replace(/<(br|\/p|\/div|\/tr|\/li)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ');
-    const c2 = interpretarTextoNota(t, info.chave ? info : {});
-    if (c2.items.length) compra = { ...c2, fonte: 'nota' };
+    const t = ehHtml ? texto.replace(/<(br|\/p|\/div|\/tr|\/li|\/span)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ') : texto;
+    const c = interpretarTextoColado(t, infoNota);
+    if (c.items.length) compra = c;
+    else {
+      // 3) formato de nota impressa (mesmo leitor da foto)
+      const c2 = interpretarTextoNota(t, infoNota.chave ? infoNota : {});
+      if (c2.items.length) compra = { ...c2, fonte: 'nota' };
+    }
+  }
+  if (compra && !compra.chave && !String(compra.id).startsWith('nota-') && !infoNota.chave) {
+    // página sem chave: mesmo identificador estável do texto colado
+    compra.id = `nota-${compra.store?.cnpj || 'loja'}-${String(compra.date).slice(0, 10)}-${Number(compra.total).toFixed(2)}`;
   }
   if (!compra || !compra.items.length) {
     abrirSheet(`
@@ -603,6 +613,17 @@ function abrirConferencia(compra) {
         <span class="pill sugestao"><b>${n.sugestao}</b> confira</span>
         <span class="pill novo"><b>${n.novo}</b> novos</span>
       </div>
+      ${compra.dataEncontrada === false ? `
+      <label class="conf-entrada">
+        <span><strong>Data da compra</strong><span class="info">Não encontrei a data na nota. Confira para o gasto cair no mês certo.</span></span>
+        <input type="date" id="conf-data" value="${(() => {
+          // a chave de acesso traz ano e mês da emissão (AAMM): usa o dia de hoje só se for o mesmo mês
+          const hoje = new Date();
+          const aamm = compra.chave ? compra.chave.slice(2, 6) : null;
+          if (aamm && aamm !== `${String(hoje.getFullYear()).slice(2)}${String(hoje.getMonth() + 1).padStart(2, '0')}`) return `20${aamm.slice(0, 2)}-${aamm.slice(2)}-01`;
+          return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+        })()}" style="height:44px;border-radius:10px;border:1px solid var(--line);padding:0 8px;font-size:16px;background:var(--card)">
+      </label>` : ''}
       <label class="conf-entrada">
         <span><strong>Dar entrada na despensa</strong><span class="info">Soma as quantidades e tira os itens da lista de compras</span></span>
         <input type="checkbox" id="conf-entrada" checked>
@@ -642,6 +663,11 @@ function abrirConferencia(compra) {
 function salvarConferencia() {
   if (!conferencia) return;
   const { compra } = conferencia;
+  const dataInformada = $('#conf-data')?.value;
+  if (dataInformada) {
+    compra.date = new Date(`${dataInformada}T12:00:00-03:00`).toISOString();
+    if (!compra.chave && String(compra.id).startsWith('nota-')) compra.id = compra.id.replace(/\d{4}-\d{2}-\d{2}/, dataInformada);
+  }
   // valores corrigidos à mão nos itens com alerta
   compra.items = compra.items.map((it, i) => {
     const q = parseFloat($(`#conf-q-${i}`)?.value);
